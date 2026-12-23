@@ -1,0 +1,25 @@
+# Runtime & local configuration
+.env
+config/factory.env
+*.env
+.*.env
+
+# Runtime state & logs
+briefs/
+repos/
+tmp/
+*.log
+*.pid
+*.lock
+
+# Python & Node artifacts
+__pycache__/
+*.py[cod]
+.pytest_cache/
+node_modules/
+
+# OS & editor files
+.DS_Store
+*.swp
+*.swo
+*~

@@ -1,0 +1,159 @@
+# Lunta Coding Factory
+
+![Lunta Coding Factory Architecture Overview](assets/factory-overview.png)
+
+A deterministic, zero-LLM control plane for orchestrating parallel AI coding agents (Claude Code and Codex CLI) in isolated Git worktrees — with local preflight gates, automated review/fix/CI chaining, and exact-head auto-merge.
+
+Built in portable Bash and Python 3 with no external daemon or database required.
+
+---
+
+## Why a Deterministic Control Plane?
+
+Running autonomous coding agents at scale fails when orchestration lives inside ad-hoc prompts. Lunta Coding Factory separates **agent execution** from **pipeline control**:
+
+- **Isolated Git Worktrees:** Every lane runs in its own worktree and branch under strict `MAX_LANES` and free-memory admission gates.
+- **Machine-Readable Result Contracts:** Every lane emits a fixed header (`RESULT:`, `HEAD:`, `VERDICT:`, `NEXT:`) parsed deterministically by shell scripts — no LLM needed to route state transitions.
+- **Local Precheck & CI Preflight:** Catch trailing whitespace, conflict markers, glued test paths, rebase conflicts, and stale PR heads locally before spending remote CI minutes.
+- **Exact-Head Auto-Merge:** Pull requests merge only when review approval and CI `PASS` both match the exact 40-character commit SHA (or a verified pure rebase with identical `git patch-id`).
+- **Safe Progressive Rollout (`observe` → `auto`):** Every automation gate defaults to `observe` mode (logging `WOULD` actions without mutating GitHub) and can be promoted per gate via `bin/set-mode.sh`.
+- **Self-Healing Supervision:** Watchdog heartbeat monitoring, dead-lane reaping, usage-limit pause/requeue, optional Codex CLI fallback, and a SHA-256 state-fingerprint `loop-gate.sh` to eliminate no-op orchestrator wakes.
+
+---
+
+## Quickstart
+
+### Prerequisites
+- Linux / macOS with `bash` (4+), `git`, `jq`, `python3` (3.10+), and `flock`
+- GitHub CLI (`gh`) authenticated for your target repositories
+- [Claude Code CLI](https://docs.anthropic.com/en/docs/claude-code) and/or Codex CLI installed
+
+### 1. Clone & Configure
+
+```bash
+git clone https://github.com/lunta-io/coding-factory.git
+cd coding-factory
+cp config/factory.env.example .env
+# Edit .env with your TARGET_ORG, TARGET_REPOS, paths, and MAX_LANES
+```
+
+### 2. Run the Offline Test Suite
+
+```bash
+./tests/run-all.sh
+```
+
+All tests run 100% offline in isolated temporary directories with mocked `gh` binaries and temporary Git repositories.
+
+### 3. Initialize Runtime Directories & Verify Dry-Run
+
+```bash
+source lib/config.sh
+factory_ensure_dirs
+./bin/set-mode.sh --init
+
+# Safe read-only checks (defaults to observe mode)
+./bin/auto-chain.sh --dry-run
+./bin/auto-merge.sh --dry-run
+```
+
+### 4. Start the Supervisor & Watchdog
+
+```bash
+./bin/lane-supervisor-ensure.sh
+```
+
+To promote a gate from `observe` to `auto` once verified:
+
+```bash
+./bin/set-mode.sh ci-preflight auto "verified"
+./bin/set-mode.sh auto-chain-review auto "verified"
+```
+
+---
+
+## Set up with Grok Bot
+
+This repository includes a ready-to-use setup skill at [`skills/setup-coding-factory/SKILL.md`](skills/setup-coding-factory/SKILL.md).
+
+Point any Grok Bot at that skill to automatically check prerequisites, clone the repo, configure `.env`, run `./tests/run-all.sh`, initialize the queue and target clones, verify dry-run output, start the supervisor/watchdog, and optionally wire up webhooks or a periodic `loop-gate.sh` routine.
+
+---
+
+## Directory Layout
+
+```text
+.
+├── assets/                     # Architecture overview & social preview graphics
+├── bin/                        # Executable factory control-plane scripts
+│   ├── lane-supervisor.sh      # Main queue -> isolated worktree lane supervisor
+│   ├── lane-supervisor-ensure.sh # Idempotent supervisor health & restart helper
+│   ├── supervisor-watchdog.sh  # Cron-free liveness watchdog loop
+│   ├── run-claude-lane.sh      # Single coding-lane execution wrapper
+│   ├── lane-events.sh          # Event pump: scans results, drives chaining & alerts
+│   ├── auto-chain.sh           # Deterministic review -> fix -> CI state machine
+│   ├── auto-merge.sh           # Exact-head PASS merge gate with hold & kill-switch
+│   ├── ci-preflight.sh         # Pre-CI rebase-conflict, stale-head & PR-state gate
+│   ├── claude-precheck.sh      # Local pre-PR diff, whitespace, test & policy checks
+│   ├── harness-lint.sh         # Versioned issue harness contract linter
+│   ├── reuse-check.sh          # Offline existing-code reuse checker
+│   ├── loop-gate.sh            # SHA-256 fingerprint skip/run gate for scheduled loops
+│   ├── claim-pr.sh             # Atomic PR ownership leases (chat > routine > script)
+│   ├── merge-hold.sh           # Per-PR merge holds
+│   ├── lease-push.sh           # Safe leased git push helper
+│   ├── ci-rebase-push.sh       # Rebase & push helper for CI lanes
+│   ├── set-mode.sh             # Switch gates between observe and auto
+│   ├── briefs-archive.sh       # Archive completed lane artifacts safely
+│   └── notify-webhook.sh       # Optional coalesced webhook notifier + circuit breaker
+├── config/
+│   └── factory.env.example     # Documented configuration template
+├── lib/
+│   ├── config.sh               # Central configuration loader & repo helpers
+│   ├── lane-lib.sh             # Result contract parser & pure-rebase verifier
+│   ├── claude-lane-prelude.sh  # Lane runtime guardrails & environment setup
+│   ├── codex-lane-lib.sh       # Optional Codex CLI fallback engine helpers
+│   ├── gh-rest.py              # Lightweight GitHub REST helper (avoids GraphQL caps)
+│   ├── claude-precheck.py      # Pre-PR static validation engine
+│   ├── harness-lint.py         # Harness linter engine
+│   └── reuse-check.py          # Reuse scanner engine
+├── skills/
+│   └── setup-coding-factory/
+│       └── SKILL.md            # Ready-to-use Grok Bot installation & setup skill
+├── templates/                  # Generic build, fix, review & CI lane brief templates
+└── tests/                      # 100% offline test suite (./tests/run-all.sh)
+```
+
+---
+
+## Configuration Reference
+
+All scripts source [`lib/config.sh`](lib/config.sh). Precedence is: **process environment > `.env` / `config/factory.env` > built-in defaults**.
+
+| Variable | Default | Description |
+|---|---|---|
+| `FACTORY_HOME` | repo root | Base directory for runtime state and repo checkouts |
+| `REPOS_DIR` | `$FACTORY_HOME/repos` | Directory holding local Git clones of managed repos |
+| `BRIEFS_DIR` | `$FACTORY_HOME/briefs` | Runtime queue, briefs, reviews, CI results, and logs |
+| `TARGET_ORG` | `your-org` | Default GitHub owner/org for short names in `TARGET_REPOS` |
+| `TARGET_REPOS` | `app` | Space- or comma-separated list of managed repositories |
+| `DEFAULT_BASE_BRANCH` | `main` | Default target branch for PRs and rebases |
+| `REPO_BASE_BRANCHES` | *(empty)* | Per-repo base overrides (e.g. `core=release/2.0,web=main`) |
+| `MAX_LANES` | `4` | Maximum concurrent coding lanes |
+| `MIN_FREE_MEM_MB` | `3000` | Minimum available RAM (MB) required to launch a new lane |
+| `LANE_TIMEOUT_MIN` | `45` | Wall-clock limit per lane in minutes |
+| `LANE_ENGINE` | `claude` | Agent CLI engine: `claude`, `codex`, or `auto` |
+| `FACTORY_DEFAULT_MODE` | `observe` | Default gate mode (`observe` or `auto`) |
+| `FACTORY_WEBHOOK_URL` | *(empty)* | Optional webhook endpoint for coalesced wake alerts |
+| `FACTORY_WEBHOOK_SECRET` | *(empty)* | Optional shared secret sent in `X-Factory-Secret` header |
+
+See [`config/factory.env.example`](config/factory.env.example) for the complete list.
+
+---
+
+## Contributing
+
+Contributions are welcome! See [`CONTRIBUTING.md`](CONTRIBUTING.md) for guidelines on running the offline test suite and submitting changes.
+
+## License
+
+MIT License — Copyright (c) 2026 Lunta. See [`LICENSE`](LICENSE).
