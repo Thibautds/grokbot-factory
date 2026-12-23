@@ -1,4 +1,4 @@
-# Contributing to Lunta Coding Factory
+# Contributing to GrokBot Factory
 
 Thank you for your interest in contributing!
 

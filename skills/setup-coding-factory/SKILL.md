@@ -1,11 +1,11 @@
 ---
 name: setup-coding-factory
-description: Install, configure, verify, and start the Lunta Coding Factory on a Linux box so autonomous coding lanes (Claude Code or Codex CLI) run safely in isolated git worktrees. Use when the user asks to set up, install, bootstrap, or configure the coding factory.
+description: Install, configure, verify, and start the GrokBot Factory on a Linux box so autonomous coding lanes (Claude Code or Codex CLI) run safely in isolated git worktrees. Use when the user asks to set up, install, bootstrap, or configure the coding factory.
 ---
 
 # Setup Coding Factory
 
-Use this skill to bootstrap the Lunta Coding Factory on a Linux box cleanly and safely. Keep automation gates in `observe` mode until the first dry-run and lane complete cleanly.
+Use this skill to bootstrap the GrokBot Factory on a Linux box cleanly and safely. Keep automation gates in `observe` mode until the first dry-run and lane complete cleanly.
 
 ## 1. Check Prerequisites
 
@@ -29,8 +29,8 @@ gh auth status
 Clone into a durable directory (avoid ephemeral cache/build folders):
 
 ```bash
-git clone <REPO_URL> ~/coding-factory
-cd ~/coding-factory
+git clone <REPO_URL> ~/grokbot-factory
+cd ~/grokbot-factory
 ```
 
 ## 3. Configure `config/factory.env` (or `.env`)
@@ -42,7 +42,7 @@ cp config/factory.env.example .env
 ```
 
 Set at minimum:
-- `FACTORY_HOME` — base working directory (e.g. `$HOME/coding-factory-runtime`)
+- `FACTORY_HOME` — base working directory (e.g. `$HOME/grokbot-factory-runtime`)
 - `REPOS_DIR` — directory containing local clones of target repos
 - `BRIEFS_DIR` — directory for lane queue, briefs, results, reviews, and logs
 - `TARGET_ORG` — default GitHub owner or organization

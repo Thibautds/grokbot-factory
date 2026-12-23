@@ -1,6 +1,6 @@
-# Lunta Coding Factory
+# GrokBot Factory
 
-![Lunta Coding Factory Architecture Overview](assets/factory-overview.png)
+![GrokBot Factory Architecture Overview](assets/factory-overview.png)
 
 A deterministic, zero-LLM control plane for orchestrating parallel AI coding agents (Claude Code and Codex CLI) in isolated Git worktrees — with local preflight gates, automated review/fix/CI chaining, and exact-head auto-merge.
 
@@ -10,7 +10,7 @@ Built in portable Bash and Python 3 with no external daemon or database required
 
 ## Why a Deterministic Control Plane?
 
-Running autonomous coding agents at scale fails when orchestration lives inside ad-hoc prompts. Lunta Coding Factory separates **agent execution** from **pipeline control**:
+Running autonomous coding agents at scale fails when orchestration lives inside ad-hoc prompts. GrokBot Factory separates **agent execution** from **pipeline control**:
 
 - **Isolated Git Worktrees:** Every lane runs in its own worktree and branch under strict `MAX_LANES` and free-memory admission gates.
 - **Machine-Readable Result Contracts:** Every lane emits a fixed header (`RESULT:`, `HEAD:`, `VERDICT:`, `NEXT:`) parsed deterministically by shell scripts — no LLM needed to route state transitions.
@@ -31,8 +31,8 @@ Running autonomous coding agents at scale fails when orchestration lives inside 
 ### 1. Clone & Configure
 
 ```bash
-git clone https://github.com/lunta-io/coding-factory.git
-cd coding-factory
+git clone https://github.com/<your-org>/grokbot-factory.git
+cd grokbot-factory
 cp config/factory.env.example .env
 # Edit .env with your TARGET_ORG, TARGET_REPOS, paths, and MAX_LANES
 ```
