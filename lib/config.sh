@@ -292,3 +292,101 @@ PY
   rm -f "$tmp"
   return $rc
 }
+
+# ---------------------------------------------------------------------------
+# Dependency CVE scanning (osv-scanner) and diff-scoped SAST (opengrep).
+# Both optional and fail-open unless REQUIRE_OSV_SCAN=1 / REQUIRE_OPENGREP=1.
+# ---------------------------------------------------------------------------
+if [[ -z "${OSV_SCANNER_BIN:-}" ]]; then
+  OSV_SCANNER_BIN=$(command -v osv-scanner 2>/dev/null || true)
+  [[ -z "$OSV_SCANNER_BIN" && -x "$HOME/.local/bin/osv-scanner" ]] && OSV_SCANNER_BIN="$HOME/.local/bin/osv-scanner"
+fi
+OSV_SCAN_DISABLE="${OSV_SCAN_DISABLE:-0}"
+REQUIRE_OSV_SCAN="${REQUIRE_OSV_SCAN:-0}"
+if [[ -z "${OPENGREP_BIN:-}" ]]; then
+  OPENGREP_BIN=$(command -v opengrep 2>/dev/null || true)
+  [[ -z "$OPENGREP_BIN" && -x "$HOME/.local/bin/opengrep" ]] && OPENGREP_BIN="$HOME/.local/bin/opengrep"
+fi
+OPENGREP_CONFIG="${OPENGREP_CONFIG:-auto}"
+OPENGREP_DISABLE="${OPENGREP_DISABLE:-0}"
+REQUIRE_OPENGREP="${REQUIRE_OPENGREP:-0}"
+export OSV_SCANNER_BIN OSV_SCAN_DISABLE REQUIRE_OSV_SCAN OPENGREP_BIN OPENGREP_CONFIG OPENGREP_DISABLE REQUIRE_OPENGREP
+
+# factory_changed_files <repo_root> <base_ref>
+# Prints added/copied/modified/renamed paths in merge-base..HEAD (one per line). Returns 1 if no merge-base.
+factory_changed_files() {
+  local root=${1:?repo_root} base=${2:?base_ref} mb
+  mb=$(git -C "$root" merge-base "$base" HEAD 2>/dev/null) || return 1
+  [[ -n "$mb" ]] || return 1
+  git -C "$root" diff --name-only --diff-filter=ACMR "$mb" HEAD
+}
+
+# factory_check_deps_osv <repo_root> <base_ref>
+# Runs osv-scanner only on lockfiles changed in merge-base..HEAD.
+# Returns 0 clean/skipped, 1 vulnerabilities or scan error, 2 missing binary with REQUIRE_OSV_SCAN=1.
+factory_check_deps_osv() {
+  local root=${1:?repo_root} base=${2:?base_ref} changed f rc=0 args=() n=0
+  if [[ "${OSV_SCAN_DISABLE:-0}" == "1" ]]; then
+    echo "deps (osv-scanner): skipped (OSV_SCAN_DISABLE=1)"; return 0
+  fi
+  if [[ -z "${OSV_SCANNER_BIN:-}" || ! -x "${OSV_SCANNER_BIN}" ]]; then
+    if [[ "${REQUIRE_OSV_SCAN:-0}" == "1" ]]; then
+      echo "error: REQUIRE_OSV_SCAN=1 but osv-scanner binary not found (install: see README Security section)" >&2; return 2
+    fi
+    echo "deps (osv-scanner): skipped (osv-scanner not installed)"; return 0
+  fi
+  if ! changed=$(factory_changed_files "$root" "$base"); then
+    echo "deps (osv-scanner): skipped (cannot resolve merge-base with $base)"; return 0
+  fi
+  while IFS= read -r f; do
+    [[ -n "$f" && -f "$root/$f" ]] || continue
+    case "${f##*/}" in
+      package-lock.json|npm-shrinkwrap.json|yarn.lock|pnpm-lock.yaml|bun.lock|Cargo.lock|go.mod|go.sum|poetry.lock|uv.lock|Pipfile.lock|pdm.lock|requirements*.txt|Gemfile.lock|composer.lock|pubspec.lock|mix.lock|gradle.lockfile|packages.lock.json)
+        args+=(-L "$root/$f"); n=$((n + 1)) ;;
+    esac
+  done <<<"$changed"
+  if [[ $n -eq 0 ]]; then
+    echo "deps (osv-scanner): skipped (no lockfile changes vs $base)"; return 0
+  fi
+  "$OSV_SCANNER_BIN" scan source "${args[@]}" >&2 || rc=$?
+  case $rc in
+    0) echo "deps (osv-scanner): PASS (no known vulnerabilities in $n changed lockfile(s))"; return 0 ;;
+    1) echo "deps (osv-scanner): FAIL (known vulnerabilities in changed lockfile(s); see output above)"; return 1 ;;
+    *) echo "deps (osv-scanner): FAIL (osv-scanner exited $rc)"; return 1 ;;
+  esac
+}
+
+# factory_check_sast_opengrep <repo_root> <base_ref>
+# Runs opengrep only on source files changed in merge-base..HEAD (config: OPENGREP_CONFIG).
+# Returns 0 clean/skipped, 1 findings or scan error, 2 missing binary with REQUIRE_OPENGREP=1.
+factory_check_sast_opengrep() {
+  local root=${1:?repo_root} base=${2:?base_ref} changed f rc=0 files=()
+  if [[ "${OPENGREP_DISABLE:-0}" == "1" ]]; then
+    echo "sast (opengrep): skipped (OPENGREP_DISABLE=1)"; return 0
+  fi
+  if [[ -z "${OPENGREP_BIN:-}" || ! -x "${OPENGREP_BIN}" ]]; then
+    if [[ "${REQUIRE_OPENGREP:-0}" == "1" ]]; then
+      echo "error: REQUIRE_OPENGREP=1 but opengrep binary not found (install: see README Security section)" >&2; return 2
+    fi
+    echo "sast (opengrep): skipped (opengrep not installed)"; return 0
+  fi
+  if ! changed=$(factory_changed_files "$root" "$base"); then
+    echo "sast (opengrep): skipped (cannot resolve merge-base with $base)"; return 0
+  fi
+  while IFS= read -r f; do
+    [[ -n "$f" && -f "$root/$f" ]] || continue
+    case "$f" in
+      *.ts|*.tsx|*.js|*.jsx|*.mjs|*.cjs|*.py|*.go|*.rb|*.php|*.java|*.kt|*.rs|*.cs|*.sql|*.sh|*.yml|*.yaml|*.tf|Dockerfile|*/Dockerfile)
+        files+=("$root/$f") ;;
+    esac
+  done <<<"$changed"
+  if [[ ${#files[@]} -eq 0 ]]; then
+    echo "sast (opengrep): skipped (no changed source files vs $base)"; return 0
+  fi
+  "$OPENGREP_BIN" scan --config "$OPENGREP_CONFIG" --error --quiet "${files[@]}" >&2 || rc=$?
+  case $rc in
+    0) echo "sast (opengrep): PASS (0 findings in ${#files[@]} changed file(s))"; return 0 ;;
+    1) echo "sast (opengrep): FAIL (findings in changed files; see output above)"; return 1 ;;
+    *) echo "sast (opengrep): FAIL (opengrep exited $rc)"; return 1 ;;
+  esac
+}

@@ -135,6 +135,28 @@ betterleaks --version          # 2.0.3
 ./bin/secret-scan.sh . origin/main   # manual scan of the current branch
 ```
 
+### Dependency CVEs and Diff-Scoped SAST (optional: osv-scanner, opengrep)
+
+`bin/claude-precheck.sh` also runs `bin/security-scan.sh` (skip with `--skip-security-scan`). Both tools are auto-detected on `PATH` (or `~/.local/bin`), only look at files changed in `merge-base <base>..HEAD`, and fail open when not installed:
+
+- **[OSV-Scanner](https://github.com/google/osv-scanner)** (Apache-2.0, no API key): runs only when a lockfile changed (`package-lock.json`, `yarn.lock`, `pnpm-lock.yaml`, `bun.lock`, `Cargo.lock`, `go.mod`/`go.sum`, `poetry.lock`, `uv.lock`, `Pipfile.lock`, `requirements*.txt`, `Gemfile.lock`, `composer.lock`, ...) and fails the precheck on known vulnerabilities. `REQUIRE_OSV_SCAN=1` makes it mandatory, `OSV_SCAN_DISABLE=1` skips it.
+- **[Opengrep](https://github.com/opengrep/opengrep)** (LGPL-2.1, open-source Semgrep fork with free cross-file taint tracking): scans only changed source files with `opengrep scan --config "$OPENGREP_CONFIG" --error` (default `auto`; point it at a local rules file or directory for offline, reproducible rules). `REQUIRE_OPENGREP=1` makes it mandatory, `OPENGREP_DISABLE=1` skips it.
+
+Install from the official releases ([osv-scanner releases](https://github.com/google/osv-scanner/releases), [opengrep releases](https://github.com/opengrep/opengrep/releases)) into `~/.local/bin`, verify the published checksums, then run `./bin/security-scan.sh . origin/main`.
+
+### Two-Layer Security Model
+
+| Layer | What runs | Cost |
+| --- | --- | --- |
+| **1. Deterministic (zero-LLM)** | Aikido Safe Chain (malicious packages), betterleaks (secrets), optional osv-scanner (lockfile CVEs), optional opengrep (diff-scoped SAST) | $0, runs locally in the lane; no GitHub Actions minutes |
+| **2. LLM PR review** | The **Security PR Review** rubric in `templates/review-brief.md` (diff-only reporting, >80% exploitability bar, explicit Do-Not-Flag list, escalation cue) plus optional installable skills | Review-lane tokens only |
+
+Recommended security review skills for the review lane:
+
+- **Trail of Bits**: [trailofbits/skills](https://github.com/trailofbits/skills) with `differential-review`, `fp-check`, `insecure-defaults`. Licensed CC-BY-SA-4.0, so install it rather than copying it into your repo: `npx skills add trailofbits/skills`. Use it for PRs the rubric escalates (auth, permissions, tenant scoping, billing, SQL/migrations, webhooks).
+- **Sentry**: [getsentry/skills](https://github.com/getsentry/skills) with `security-review` (Apache-2.0). Install with `npx skills add getsentry/skills`.
+- **Anthropic**: [anthropics/claude-code-security-review](https://github.com/anthropics/claude-code-security-review) (MIT), the diff-focused review and false-positive filtering approach the built-in rubric follows.
+
 ---
 
 ## Set up with Grok Bot

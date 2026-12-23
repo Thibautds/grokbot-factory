@@ -65,6 +65,22 @@ betterleaks --version
 
 - Missing betterleaks fails open; set `REQUIRE_BETTERLEAKS=1` in `.env` to make it mandatory, `BETTERLEAKS_DISABLE=1` as a temporary escape hatch.
 
+### 1d. (Optional) Dependency CVE scanning, SAST, and security review skills
+
+`bin/security-scan.sh` (run by `bin/claude-precheck.sh`) uses [osv-scanner](https://github.com/google/osv-scanner) on changed lockfiles and [opengrep](https://github.com/opengrep/opengrep) on changed source files when either is on `PATH` or in `~/.local/bin`:
+
+```bash
+# Download the binaries for your platform from the official releases, verify the checksums, then:
+#   https://github.com/google/osv-scanner/releases  -> ~/.local/bin/osv-scanner
+#   https://github.com/opengrep/opengrep/releases   -> ~/.local/bin/opengrep
+chmod +x "$HOME/.local/bin/osv-scanner" "$HOME/.local/bin/opengrep"
+osv-scanner --version && opengrep --version
+./bin/security-scan.sh . origin/main   # expect: PASS or "skipped (no ... changes)"
+```
+
+- Both fail open when missing; set `REQUIRE_OSV_SCAN=1` / `REQUIRE_OPENGREP=1` to make them mandatory, `OSV_SCAN_DISABLE=1` / `OPENGREP_DISABLE=1` to skip, `OPENGREP_CONFIG` for local rules (default `auto`).
+- Optional LLM security review skills for the review lane: `npx skills add trailofbits/skills` (`differential-review`, `fp-check`, `insecure-defaults`; CC-BY-SA-4.0) and `npx skills add getsentry/skills` (`security-review`; Apache-2.0).
+
 ## 2. Clone the Repository
 
 Clone into a durable directory (avoid ephemeral cache/build folders):
