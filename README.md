@@ -21,6 +21,22 @@ Running autonomous coding agents at scale fails when orchestration lives inside 
 
 ---
 
+## Control Page
+
+An optional read-only web control page surfaces live factory state from periodic heartbeats and snapshots — with zero secrets stored or rendered:
+
+- **Lanes & Box Health:** Live coding lanes (model, engine, start time, last progress, and status), queued work items, supervisor heartbeat, available RAM, wake circuit-breaker status, and active merge holds.
+- **Pipeline View:** Every tracked issue grouped across the 10-stage deterministic pipeline (*Intake → Plan → Design → Build → Precheck → Review → CI → Merge → Release → Verify*) with explicit blocker callouts.
+- **Skills, Signals & Metrics:** Shared skill library, de-duplicated wake signals, and weekly quality trends (CI first-pass rate, lanes per PR, and repeat failure rates).
+
+![GrokBot Factory Control Page — Live Lanes and Box Health](assets/control-dashboard.png)
+*Live lanes, queue depth, and box supervisor/watchdog health (shown with sample demo data).*
+
+![GrokBot Factory Control Page — 10-Stage Pipeline View](assets/control-detail.png)
+*Pipeline view tracking every issue across stages and highlighting active blockers.*
+
+---
+
 ## Quickstart
 
 ### Prerequisites
@@ -109,7 +125,7 @@ Point any Grok Bot at that skill to automatically check prerequisites, clone the
 
 ```text
 .
-├── assets/                     # Architecture overview & social preview graphics
+├── assets/                     # Architecture overview, control page screenshots & social preview
 ├── bin/                        # Executable factory control-plane scripts
 │   ├── lane-supervisor.sh      # Main queue -> isolated worktree lane supervisor
 │   ├── lane-supervisor-ensure.sh # Idempotent supervisor health & restart helper
