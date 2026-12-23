@@ -48,6 +48,23 @@ npm safe-chain-verify   # or: pip safe-chain-verify / uv safe-chain-verify -> "O
 - To make Safe Chain mandatory for all lanes and preflight checks, set `REQUIRE_SAFE_CHAIN=1` in `.env`; use `SAFE_CHAIN_DISABLE=1` as a temporary escape hatch when needed.
 - Check the [Aikido Safe Chain releases](https://github.com/AikidoSec/safe-chain/releases) page if you want a newer pinned release.
 
+### 1c. (Recommended) Install betterleaks for Secret-Leak Scanning
+
+`bin/claude-precheck.sh` scans each lane branch (`merge-base..HEAD`) with [betterleaks](https://github.com/betterleaks/betterleaks) and blocks PRs that contain secrets (output is always redacted):
+
+```bash
+command -v betterleaks >/dev/null && betterleaks --version || {
+  curl -fsSL https://github.com/betterleaks/betterleaks/releases/download/v2.0.3/betterleaks_2.0.3_linux_x64.tar.gz -o /tmp/betterleaks.tar.gz \
+    && echo "08300905d9c526a19712779ba05084a734ed9fdcc633da72a8ec4a708a6ba2ac  /tmp/betterleaks.tar.gz" | sha256sum -c - \
+    && mkdir -p "$HOME/.local/bin" && tar -xzf /tmp/betterleaks.tar.gz -C "$HOME/.local/bin" betterleaks \
+    && rm /tmp/betterleaks.tar.gz
+}
+betterleaks --version
+./bin/secret-scan.sh . origin/main   # expect: PASS
+```
+
+- Missing betterleaks fails open; set `REQUIRE_BETTERLEAKS=1` in `.env` to make it mandatory, `BETTERLEAKS_DISABLE=1` as a temporary escape hatch.
+
 ## 2. Clone the Repository
 
 Clone into a durable directory (avoid ephemeral cache/build folders):

@@ -88,7 +88,11 @@ To promote a gate from `observe` to `auto` once verified:
 
 ---
 
-## Supply-Chain Protection (Aikido Safe Chain)
+## Security
+
+Autonomous lanes run third-party tooling and push commits without a human at the keyboard, so the factory layers deterministic, zero-LLM guards around them. Every lane also works in its own isolated git worktree, so a misbehaving lane cannot touch other branches or the main checkout.
+
+### Supply-Chain Protection (Aikido Safe Chain)
 
 Autonomous coding lanes regularly install or run Node.js and Python tooling. You can protect every lane against malicious packages with [Aikido Safe Chain](https://github.com/AikidoSec/safe-chain) (free, open-source, tokenless):
 
@@ -110,6 +114,26 @@ npm safe-chain-verify   # prints: OK: Safe-chain works!
 ```
 
 **Automatic lane activation:** Whenever `lib/config.sh` is sourced (by the supervisor, lane prelude, and preflight scripts), `grokbot-factory` automatically prepends `$SAFE_CHAIN_SHIMS_DIR` and `$SAFE_CHAIN_BIN_DIR` to `PATH` if present (`SAFE_CHAIN_AUTO_PATH=1`). If `~/.safe-chain/factory-shims` exists (package-manager-only shims omitting `python`/`python3` so factory Python scripts are not wrapped), it is preferred automatically over `~/.safe-chain/shims`. If Safe Chain is not installed, the factory fails open by default; set `REQUIRE_SAFE_CHAIN=1` in `.env` to fail fast when missing, or `SAFE_CHAIN_DISABLE=1` as a clean escape hatch.
+
+
+### Secret-Leak Scanning (betterleaks)
+
+[betterleaks](https://github.com/betterleaks/betterleaks) (free, open-source) stops lanes from committing API keys, tokens, or credentials. `bin/claude-precheck.sh` runs `bin/secret-scan.sh` before every PR is opened or updated:
+
+- **Branch-diff only:** scans just the new commits on the lane branch (`merge-base <base>..HEAD`); a branch with no new commits passes immediately.
+- **Never prints secrets:** runs `betterleaks git --redact --confidence medium` and reports only `[confidence] rule_id  path:line  (commit sha)` lines. Any finding fails the precheck.
+- **Fail-open by default:** if betterleaks is not installed the step is skipped with a notice. Set `REQUIRE_BETTERLEAKS=1` to fail fast instead, `BETTERLEAKS_DISABLE=1` (or `claude-precheck.sh --skip-secrets`) as an escape hatch.
+
+Install the pinned Linux x64 release (see [betterleaks releases](https://github.com/betterleaks/betterleaks/releases) for other platforms and newer versions):
+
+```bash
+curl -fsSL https://github.com/betterleaks/betterleaks/releases/download/v2.0.3/betterleaks_2.0.3_linux_x64.tar.gz -o /tmp/betterleaks.tar.gz \
+  && echo "08300905d9c526a19712779ba05084a734ed9fdcc633da72a8ec4a708a6ba2ac  /tmp/betterleaks.tar.gz" | sha256sum -c - \
+  && mkdir -p "$HOME/.local/bin" && tar -xzf /tmp/betterleaks.tar.gz -C "$HOME/.local/bin" betterleaks \
+  && rm /tmp/betterleaks.tar.gz
+betterleaks --version          # 2.0.3
+./bin/secret-scan.sh . origin/main   # manual scan of the current branch
+```
 
 ---
 
@@ -190,6 +214,10 @@ All scripts source [`lib/config.sh`](lib/config.sh). Precedence is: **process en
 | `REQUIRE_SAFE_CHAIN` | `0` | Fail fast in preflight and lane launchers if Aikido Safe Chain is missing (`1` = strict) |
 | `SAFE_CHAIN_DISABLE` | `0` | Escape hatch (`1`) to bypass Safe Chain `PATH` injection and `REQUIRE_SAFE_CHAIN` |
 | `SAFE_CHAIN_SHIMS_DIR` | `factory-shims` or `shims` under `$SAFE_CHAIN_DIR` | Directory containing Aikido Safe Chain executable shims (`--ci` mode) |
+| `BETTERLEAKS_BIN` | `command -v betterleaks`, then `$HOME/.local/bin/betterleaks` | Path to the betterleaks binary |
+| `BETTERLEAKS_CONFIDENCE` | `medium` | Minimum finding confidence (`low`, `medium`, `high`) |
+| `REQUIRE_BETTERLEAKS` | `0` | Fail fast in the precheck if betterleaks is missing (`1` = strict) |
+| `BETTERLEAKS_DISABLE` | `0` | Escape hatch (`1`) to skip the secret scan |
 
 See [`config/factory.env.example`](config/factory.env.example) for the complete list.
 

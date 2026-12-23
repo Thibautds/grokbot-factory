@@ -221,3 +221,74 @@ factory_require_safe_chain() {
 }
 
 factory_setup_safe_chain_path
+
+# ---------------------------------------------------------------------------
+# Secret-leak scanning (betterleaks). Fail-open unless REQUIRE_BETTERLEAKS=1.
+# ---------------------------------------------------------------------------
+if [[ -z "${BETTERLEAKS_BIN:-}" ]]; then
+  BETTERLEAKS_BIN=$(command -v betterleaks 2>/dev/null || true)
+  [[ -z "$BETTERLEAKS_BIN" && -x "$HOME/.local/bin/betterleaks" ]] && BETTERLEAKS_BIN="$HOME/.local/bin/betterleaks"
+fi
+BETTERLEAKS_CONFIDENCE="${BETTERLEAKS_CONFIDENCE:-medium}"
+BETTERLEAKS_DISABLE="${BETTERLEAKS_DISABLE:-0}"
+REQUIRE_BETTERLEAKS="${REQUIRE_BETTERLEAKS:-0}"
+export BETTERLEAKS_BIN BETTERLEAKS_CONFIDENCE BETTERLEAKS_DISABLE REQUIRE_BETTERLEAKS
+
+# factory_check_secrets_betterleaks <repo_root> <base_ref>
+# Scans only the branch commits (merge-base..HEAD). Prints redacted summary lines only.
+# Returns 0 clean/skipped, 1 findings or scan error, 2 missing binary with REQUIRE_BETTERLEAKS=1.
+factory_check_secrets_betterleaks() {
+  local root=${1:?repo_root} base=${2:?base_ref} mb head tmp rc
+  if [[ "${BETTERLEAKS_DISABLE:-0}" == "1" ]]; then
+    echo "secrets (betterleaks): skipped (BETTERLEAKS_DISABLE=1)"; return 0
+  fi
+  if [[ -z "${BETTERLEAKS_BIN:-}" || ! -x "${BETTERLEAKS_BIN}" ]]; then
+    if [[ "${REQUIRE_BETTERLEAKS:-0}" == "1" ]]; then
+      echo "error: REQUIRE_BETTERLEAKS=1 but betterleaks binary not found (install: see README Security section)" >&2; return 2
+    fi
+    echo "secrets (betterleaks): skipped (betterleaks not installed)"; return 0
+  fi
+  mb=$(git -C "$root" merge-base "$base" HEAD 2>/dev/null) || mb=""
+  if [[ -z "$mb" ]]; then
+    echo "secrets (betterleaks): skipped (cannot resolve merge-base with $base)"; return 0
+  fi
+  head=$(git -C "$root" rev-parse HEAD)
+  if [[ "$mb" == "$head" ]]; then
+    echo "secrets (betterleaks): PASS (no new commits vs $base)"; return 0
+  fi
+  tmp=$(mktemp "${TMPDIR:-/tmp}/betterleaks-XXXXXX.json")
+  rc=0
+  "$BETTERLEAKS_BIN" git --redact --no-banner --silent --confidence "$BETTERLEAKS_CONFIDENCE" \
+    --exit-code 0 --revision "${mb}..HEAD" -o "$tmp" "$root" >/dev/null 2>&1 || rc=$?
+  if [[ $rc -ne 0 ]]; then
+    rm -f "$tmp"; echo "secrets (betterleaks): FAIL (betterleaks exited $rc)"; return 1
+  fi
+  python3 - "$tmp" "${mb:0:8}" "${head:0:8}" <<'PY'
+import json, sys
+path, mb, head = sys.argv[1:4]
+try:
+    txt = open(path, encoding="utf-8").read().strip()
+except OSError:
+    txt = ""
+items = []
+if txt:
+    try:
+        raw = json.loads(txt)
+        items = (raw.get("findings") or []) if isinstance(raw, dict) else raw
+    except ValueError:
+        items = [json.loads(l) for l in txt.splitlines() if l.strip()]
+if not items:
+    print(f"secrets (betterleaks): PASS (0 leaks in {mb}..{head})"); sys.exit(0)
+print(f"secrets (betterleaks): FAIL ({len(items)} potential secret(s) in {mb}..{head}; redacted)")
+for it in items[:25]:
+    loc = it.get("location") or {}
+    sha = ((it.get("attributes") or {}).get("git.sha") or "")[:10]
+    print(f"  [{it.get('confidence') or '?'}] {it.get('rule_id') or 'unknown'}  {loc.get('path') or '?'}:{loc.get('start_line') or 0}  (commit {sha or '-'})")
+if len(items) > 25:
+    print(f"  ... and {len(items) - 25} more finding(s)")
+sys.exit(1)
+PY
+  rc=$?
+  rm -f "$tmp"
+  return $rc
+}
