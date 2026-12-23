@@ -72,6 +72,31 @@ To promote a gate from `observe` to `auto` once verified:
 
 ---
 
+## Supply-Chain Protection (Aikido Safe Chain)
+
+Autonomous coding lanes regularly install or run Node.js and Python tooling. You can protect every lane against malicious packages with [Aikido Safe Chain](https://github.com/AikidoSec/safe-chain) (free, open-source, tokenless):
+
+- **Protected package managers:** `npm`, `npx`, `yarn`, `pnpm`, `pnpx`, `rush`, `rushx`, `bun`, `bunx`, `pip`, `pip3`, `uv`, `uvx`, `poetry`, `pipx`, and `pdm`.
+- **What it blocks:** real-time malware detection via Aikido Intel plus a default 48-hour minimum package age check on npm and PyPI.
+
+Install Safe Chain with `--ci` so it runs non-interactively (exiting `1` on malware with no interactive prompts) and creates executable shims in `~/.safe-chain/shims` (required for non-interactive lane shells, where interactive shell aliases do not load; see the [Aikido Safe Chain releases](https://github.com/AikidoSec/safe-chain/releases) page for newer versions):
+
+```bash
+curl -fsSL https://github.com/AikidoSec/safe-chain/releases/download/1.5.32/install-safe-chain.sh -o /tmp/install-safe-chain.sh \
+  && echo "9da16bee83aa9210d96f6dd3f85e7580ff1315ac2445c74a0839b2b8fe56ba29  /tmp/install-safe-chain.sh" | sha256sum -c - \
+  && sh /tmp/install-safe-chain.sh --ci \
+  && rm /tmp/install-safe-chain.sh
+
+# Verify shims work in non-interactive shells
+export PATH="$HOME/.safe-chain/shims:$HOME/.safe-chain/bin:$PATH"
+safe-chain --version
+npm safe-chain-verify   # prints: OK: Safe-chain works!
+```
+
+**Automatic lane activation:** Whenever `lib/config.sh` is sourced (by the supervisor, lane prelude, and preflight scripts), `grokbot-factory` automatically prepends `$SAFE_CHAIN_SHIMS_DIR` and `$SAFE_CHAIN_BIN_DIR` to `PATH` if present (`SAFE_CHAIN_AUTO_PATH=1`). If `~/.safe-chain/factory-shims` exists (package-manager-only shims omitting `python`/`python3` so factory Python scripts are not wrapped), it is preferred automatically over `~/.safe-chain/shims`. If Safe Chain is not installed, the factory fails open by default; set `REQUIRE_SAFE_CHAIN=1` in `.env` to fail fast when missing, or `SAFE_CHAIN_DISABLE=1` as a clean escape hatch.
+
+---
+
 ## Set up with Grok Bot
 
 This repository includes a ready-to-use setup skill at [`skills/setup-coding-factory/SKILL.md`](skills/setup-coding-factory/SKILL.md).
@@ -145,6 +170,10 @@ All scripts source [`lib/config.sh`](lib/config.sh). Precedence is: **process en
 | `FACTORY_DEFAULT_MODE` | `observe` | Default gate mode (`observe` or `auto`) |
 | `FACTORY_WEBHOOK_URL` | *(empty)* | Optional webhook endpoint for coalesced wake alerts |
 | `FACTORY_WEBHOOK_SECRET` | *(empty)* | Optional shared secret sent in `X-Factory-Secret` header |
+| `SAFE_CHAIN_AUTO_PATH` | `1` | Auto-prepend `$SAFE_CHAIN_SHIMS_DIR` and `$SAFE_CHAIN_BIN_DIR` to `PATH` when present |
+| `REQUIRE_SAFE_CHAIN` | `0` | Fail fast in preflight and lane launchers if Aikido Safe Chain is missing (`1` = strict) |
+| `SAFE_CHAIN_DISABLE` | `0` | Escape hatch (`1`) to bypass Safe Chain `PATH` injection and `REQUIRE_SAFE_CHAIN` |
+| `SAFE_CHAIN_SHIMS_DIR` | `factory-shims` or `shims` under `$SAFE_CHAIN_DIR` | Directory containing Aikido Safe Chain executable shims (`--ci` mode) |
 
 See [`config/factory.env.example`](config/factory.env.example) for the complete list.
 

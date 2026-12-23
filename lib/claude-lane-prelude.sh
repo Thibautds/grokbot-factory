@@ -2,6 +2,7 @@
 ROOT=$(CDPATH= cd -- "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 # shellcheck source=lib/config.sh
 source "$ROOT/lib/config.sh"
+factory_require_safe_chain || exit 2
 # Sourced by lane run scripts. Requires an explicit Claude model and sets
 # the git author/committer used for human commits in these repos.
 # Usage of the caller:  run-claude-cNN.sh --model opus|sonnet|fable

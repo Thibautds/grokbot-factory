@@ -21,6 +21,7 @@ source "$ROOT/lib/config.sh"
 
 export TZ="${FACTORY_TZ:-UTC}"
 export PATH="${PATH:-/usr/local/bin:/usr/bin:/bin}"
+factory_require_safe_chain || exit 2
 
 HERE=$(CDPATH= cd -- "$(dirname "$0")" && pwd)
 # parse our flags first, then source prelude so --model is required

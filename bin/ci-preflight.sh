@@ -14,7 +14,11 @@
 # /__generated__/, or its name ends in .generated.ts/.tsx/.js/.mjs/.json.
 # GENERATED_ONLY=1 when every conflicted path is generated.
 set -euo pipefail
+ROOT=$(CDPATH= cd -- "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
+# shellcheck source=lib/config.sh
+source "$ROOT/lib/config.sh"
 export TZ="${FACTORY_TZ:-UTC}"
+factory_require_safe_chain || exit 13
 export GIT_TERMINAL_PROMPT=0
 
 WT=${1:?worktree}; BR=${2:?branch}; OLD=${3:?approved-sha}; BASE=${4:?base-ref}; PR=${5:?pr}

@@ -24,6 +24,30 @@ gh auth status
 - At least one coding agent CLI (`claude` or `codex`) must be installed and signed in.
 - If any prerequisite is missing, install or authenticate it (or ask the user to sign in) before proceeding.
 
+### 1b. (Recommended) Install Aikido Safe Chain for Supply-Chain Protection
+
+Install [Aikido Safe Chain](https://github.com/AikidoSec/safe-chain) in `--ci` shim mode so non-interactive coding lanes automatically scan `npm`, `npx`, `yarn`, `pnpm`, `pnpx`, `bun`, `bunx`, `rush`, `rushx`, `pip`, `pip3`, `uv`, `uvx`, `poetry`, `pipx`, and `pdm` installs for malware and packages newer than 48 hours:
+
+```bash
+# Check if already installed
+command -v safe-chain >/dev/null && safe-chain --version || {
+  curl -fsSL https://github.com/AikidoSec/safe-chain/releases/download/1.5.32/install-safe-chain.sh -o /tmp/install-safe-chain.sh \
+    && echo "9da16bee83aa9210d96f6dd3f85e7580ff1315ac2445c74a0839b2b8fe56ba29  /tmp/install-safe-chain.sh" | sha256sum -c - \
+    && sh /tmp/install-safe-chain.sh --ci \
+    && rm /tmp/install-safe-chain.sh
+}
+
+# Verify shims in a non-interactive PATH
+export PATH="$HOME/.safe-chain/shims:$HOME/.safe-chain/bin:$PATH"
+safe-chain --version
+npm safe-chain-verify   # or: pip safe-chain-verify / uv safe-chain-verify -> "OK: Safe-chain works!"
+```
+
+- `--ci` mode runs non-interactively and exits `1` on malware with no interactive prompts.
+- `grokbot-factory` automatically prepends Safe Chain shims (preferring `~/.safe-chain/factory-shims` — package-manager-only shims omitting `python`/`python3` so factory Python scripts aren't wrapped — and falling back to `~/.safe-chain/shims`) plus `~/.safe-chain/bin` to `PATH` in every lane when present (`SAFE_CHAIN_AUTO_PATH=1`).
+- To make Safe Chain mandatory for all lanes and preflight checks, set `REQUIRE_SAFE_CHAIN=1` in `.env`; use `SAFE_CHAIN_DISABLE=1` as a temporary escape hatch when needed.
+- Check the [Aikido Safe Chain releases](https://github.com/AikidoSec/safe-chain/releases) page if you want a newer pinned release.
+
 ## 2. Clone the Repository
 
 Clone into a durable directory (avoid ephemeral cache/build folders):

@@ -19,6 +19,7 @@ source "$ROOT/lib/config.sh"
 
 export TZ="${FACTORY_TZ:-UTC}"
 export PATH="${PATH:-/usr/local/bin:/usr/bin:/bin}"
+factory_setup_safe_chain_path
 
 BRIEFS="${LANE_SUP_BRIEFS:-${BRIEFS_DIR}}"   # LANE_SUP_BRIEFS / LANE_SUP_CLAUDE_*: tests only
 Q="$BRIEFS/lane-queue"

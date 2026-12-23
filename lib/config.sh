@@ -97,6 +97,27 @@ export DEFAULT_MODEL="${DEFAULT_MODEL:-claude-sonnet-4-6}"
 export FACTORY_WEBHOOK_URL="${FACTORY_WEBHOOK_URL:-}"
 export FACTORY_WEBHOOK_SECRET="${FACTORY_WEBHOOK_SECRET:-}"
 
+# ---- Supply-Chain Protection (Aikido Safe Chain) ----
+# When Safe Chain is installed in CI/shim mode (install-safe-chain.sh --ci),
+# executable shims live in $SAFE_CHAIN_DIR/shims (or $SAFE_CHAIN_DIR/factory-shims
+# for package-manager-only shims omitting python/python3) and binaries in $SAFE_CHAIN_BIN_DIR.
+# Set SAFE_CHAIN_AUTO_PATH=1 (default) to prepend them automatically in non-interactive shells.
+# Set SAFE_CHAIN_DISABLE=1 as an escape hatch to bypass PATH injection and REQUIRE_SAFE_CHAIN.
+# Set REQUIRE_SAFE_CHAIN=1 to fail fast in preflight/lane launchers when Safe Chain is missing.
+export SAFE_CHAIN_DIR="${SAFE_CHAIN_DIR:-$HOME/.safe-chain}"
+if [[ -z "${SAFE_CHAIN_SHIMS_DIR:-}" ]]; then
+  if [[ -d "$SAFE_CHAIN_DIR/factory-shims" ]]; then
+    SAFE_CHAIN_SHIMS_DIR="$SAFE_CHAIN_DIR/factory-shims"
+  else
+    SAFE_CHAIN_SHIMS_DIR="$SAFE_CHAIN_DIR/shims"
+  fi
+fi
+export SAFE_CHAIN_SHIMS_DIR
+export SAFE_CHAIN_BIN_DIR="${SAFE_CHAIN_BIN_DIR:-$SAFE_CHAIN_DIR/bin}"
+export SAFE_CHAIN_AUTO_PATH="${SAFE_CHAIN_AUTO_PATH:-1}"
+export SAFE_CHAIN_DISABLE="${SAFE_CHAIN_DISABLE:-0}"
+export REQUIRE_SAFE_CHAIN="${REQUIRE_SAFE_CHAIN:-0}"
+
 # ---- Helpers ----
 factory_ts() {
   TZ="$FACTORY_TZ" date '+%F %T %Z'
@@ -160,3 +181,43 @@ factory_ensure_dirs() {
     "$BRIEFS_DIR/caps" \
     "$BRIEFS_DIR/claims"
 }
+
+# Prepend Aikido Safe Chain shims and bin directories to PATH when installed.
+# Order matches official Safe Chain CI docs: shims first, then bin, then existing PATH.
+factory_setup_safe_chain_path() {
+  [[ "${SAFE_CHAIN_DISABLE:-0}" == "1" ]] && return 0
+  [[ "${SAFE_CHAIN_AUTO_PATH:-1}" == "1" ]] || return 0
+  if [[ -d "${SAFE_CHAIN_BIN_DIR:-}" ]]; then
+    case ":${PATH:-}:" in
+      *:"$SAFE_CHAIN_BIN_DIR":*) ;;
+      *) PATH="$SAFE_CHAIN_BIN_DIR${PATH:+:$PATH}" ;;
+    esac
+  fi
+  if [[ -d "${SAFE_CHAIN_SHIMS_DIR:-}" ]]; then
+    case ":${PATH:-}:" in
+      *:"$SAFE_CHAIN_SHIMS_DIR":*) ;;
+      *) PATH="$SAFE_CHAIN_SHIMS_DIR${PATH:+:$PATH}" ;;
+    esac
+  fi
+  export PATH
+  return 0
+}
+
+# Enforce Aikido Safe Chain availability when REQUIRE_SAFE_CHAIN=1.
+# Fails open (returns 0) by default when REQUIRE_SAFE_CHAIN=0.
+factory_require_safe_chain() {
+  [[ "${SAFE_CHAIN_DISABLE:-0}" == "1" ]] && return 0
+  factory_setup_safe_chain_path
+  [[ "${REQUIRE_SAFE_CHAIN:-0}" == "1" ]] || return 0
+  if ! command -v safe-chain >/dev/null 2>&1; then
+    printf 'error: REQUIRE_SAFE_CHAIN=1 but safe-chain binary not found on PATH (checked %s). Install with: sh install-safe-chain.sh --ci\n' "${SAFE_CHAIN_BIN_DIR:-$HOME/.safe-chain/bin}" >&2
+    return 1
+  fi
+  if [[ ! -d "${SAFE_CHAIN_SHIMS_DIR:-}" ]]; then
+    printf 'error: REQUIRE_SAFE_CHAIN=1 but Safe Chain shims directory not found (%s). Re-run installer with --ci to create non-interactive shims.\n' "${SAFE_CHAIN_SHIMS_DIR:-$HOME/.safe-chain/shims}" >&2
+    return 1
+  fi
+  return 0
+}
+
+factory_setup_safe_chain_path
