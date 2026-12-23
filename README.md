@@ -31,7 +31,7 @@ Running autonomous coding agents at scale fails when orchestration lives inside 
 ### 1. Clone & Configure
 
 ```bash
-git clone https://github.com/<your-org>/grokbot-factory.git
+git clone https://github.com/Thibautds/grokbot-factory.git
 cd grokbot-factory
 cp config/factory.env.example .env
 # Edit .env with your TARGET_ORG, TARGET_REPOS, paths, and MAX_LANES
