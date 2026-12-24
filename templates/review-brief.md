@@ -32,6 +32,9 @@ Inspect surrounding code as needed, but **report only vulnerabilities introduced
 ### Escalation
 When the PR touches authentication, permissions, tenant scoping, billing, SQL or migrations, or webhooks, note `SECURITY-ESCALATE: <reason>` in the review and recommend a deeper differential security review (for example Trail of Bits `differential-review` followed by `fp-check`) before merge.
 
+### Security skills (read from disk)
+Do not use the Skill tool for this; read the security files from disk with the Read tool, in full (not only the beginning of each file). Always read this template's **Security PR Review** section and the `security-review` skill where it is installed: `SKILL.md`, `SPEC.md`, and the files in its `references/`, `languages/` and `infrastructure/` folders that match the languages and topics in this diff (skills are usually installed under `~/.claude/skills/<skill>/`; list those folders with `ls`, then read each matching file in full). If the PR touches authentication, permissions, tenant scoping, billing, SQL or migrations, or webhooks, also read in full the `differential-review` skill (`SKILL.md`, `methodology.md`, `patterns.md`, `adversarial.md`, `reporting.md`) and the `fp-check` skill (`SKILL.md` plus every file in its `references/`). Follow what these files say, within the diff-scoped rules above. In the review, add one line `Security skills:` naming this template and each skill file you actually read, by path; if a named file is not installed or could not be read, say so on that line and apply the rubric above.
+
 ## Result Contract
 Write the first lines of `<BRIEFS_DIR>/reviews/PR-<REPO>-<PR_NUMBER>-REVIEW.md`:
 ```text

@@ -122,7 +122,7 @@ npm safe-chain-verify   # prints: OK: Safe-chain works!
 
 - **Branch-diff only:** scans just the new commits on the lane branch (`merge-base <base>..HEAD`); a branch with no new commits passes immediately.
 - **Never prints secrets:** runs `betterleaks git --redact --confidence medium` and reports only `[confidence] rule_id  path:line  (commit sha)` lines. Any finding fails the precheck.
-- **Fail-open by default:** if betterleaks is not installed the step is skipped with a notice. Set `REQUIRE_BETTERLEAKS=1` to fail fast instead, `BETTERLEAKS_DISABLE=1` (or `claude-precheck.sh --skip-secrets`) as an escape hatch.
+- **Fail-closed when missing:** if betterleaks is not installed the secrets scan cannot run, so the precheck fails. Opt out explicitly with `BETTERLEAKS_DISABLE=1` or `claude-precheck.sh --skip-secrets`.
 
 Install the pinned Linux x64 release (see [betterleaks releases](https://github.com/betterleaks/betterleaks/releases) for other platforms and newer versions):
 
@@ -135,12 +135,12 @@ betterleaks --version          # 2.0.3
 ./bin/secret-scan.sh . origin/main   # manual scan of the current branch
 ```
 
-### Dependency CVEs and Diff-Scoped SAST (optional: osv-scanner, opengrep)
+### Dependency CVEs and Diff-Scoped SAST (osv-scanner, opengrep)
 
-`bin/claude-precheck.sh` also runs `bin/security-scan.sh` (skip with `--skip-security-scan`). Both tools are auto-detected on `PATH` (or `~/.local/bin`), only look at files changed in `merge-base <base>..HEAD`, and fail open when not installed:
+`bin/claude-precheck.sh` also runs `bin/security-scan.sh` (skip with `--skip-osv`, `--skip-sast`, or `--skip-security-scan` for both). Both tools are auto-detected on `PATH` (or `~/.local/bin`) and only look at files changed in `merge-base <base>..HEAD`. If a scanner is not installed, the scan cannot run and the precheck fails (fail-closed); opt out explicitly with `OSV_SCAN_DISABLE=1` / `OPENGREP_DISABLE=1` or the matching `--skip-*` flag:
 
-- **[OSV-Scanner](https://github.com/google/osv-scanner)** (Apache-2.0, no API key): runs only when a lockfile changed (`package-lock.json`, `yarn.lock`, `pnpm-lock.yaml`, `bun.lock`, `Cargo.lock`, `go.mod`/`go.sum`, `poetry.lock`, `uv.lock`, `Pipfile.lock`, `requirements*.txt`, `Gemfile.lock`, `composer.lock`, ...) and fails the precheck on known vulnerabilities. `REQUIRE_OSV_SCAN=1` makes it mandatory, `OSV_SCAN_DISABLE=1` skips it.
-- **[Opengrep](https://github.com/opengrep/opengrep)** (LGPL-2.1, open-source Semgrep fork with free cross-file taint tracking): scans only changed source files with `opengrep scan --config "$OPENGREP_CONFIG" --error` (default `auto`; point it at a local rules file or directory for offline, reproducible rules). `REQUIRE_OPENGREP=1` makes it mandatory, `OPENGREP_DISABLE=1` skips it.
+- **[OSV-Scanner](https://github.com/google/osv-scanner)** (Apache-2.0, no API key): runs only when a lockfile changed (`package-lock.json`, `yarn.lock`, `pnpm-lock.yaml`, `bun.lock`, `Cargo.lock`, `go.mod`/`go.sum`, `poetry.lock`, `uv.lock`, `Pipfile.lock`, `requirements*.txt`, `Gemfile.lock`, `composer.lock`, ...) and fails the precheck on known vulnerabilities. `OSV_SCAN_DISABLE=1` (or `--skip-osv`) skips it.
+- **[Opengrep](https://github.com/opengrep/opengrep)** (LGPL-2.1, open-source Semgrep fork with free cross-file taint tracking): scans only changed source files with `opengrep scan --config "$OPENGREP_CONFIG" --error` (default `auto`; point it at a local rules file or directory for offline, reproducible rules). `OPENGREP_DISABLE=1` (or `--skip-sast`) skips it.
 
 Install from the official releases ([osv-scanner releases](https://github.com/google/osv-scanner/releases), [opengrep releases](https://github.com/opengrep/opengrep/releases)) into `~/.local/bin`, verify the published checksums, then run `./bin/security-scan.sh . origin/main`.
 
@@ -148,8 +148,8 @@ Install from the official releases ([osv-scanner releases](https://github.com/go
 
 | Layer | What runs | Cost |
 | --- | --- | --- |
-| **1. Deterministic (zero-LLM)** | Aikido Safe Chain (malicious packages), betterleaks (secrets), optional osv-scanner (lockfile CVEs), optional opengrep (diff-scoped SAST) | $0, runs locally in the lane; no GitHub Actions minutes |
-| **2. LLM PR review** | The **Security PR Review** rubric in `templates/review-brief.md` (diff-only reporting, >80% exploitability bar, explicit Do-Not-Flag list, escalation cue) plus optional installable skills | Review-lane tokens only |
+| **1. Deterministic (zero-LLM)** | Aikido Safe Chain (malicious packages), betterleaks (secrets), osv-scanner (lockfile CVEs), opengrep (diff-scoped SAST); a missing scanner fails the precheck unless explicitly skipped | $0, runs locally in the lane; no GitHub Actions minutes |
+| **2. LLM PR review** | The **Security PR Review** rubric in `templates/review-brief.md` (diff-only reporting, >80% exploitability bar, explicit Do-Not-Flag list, escalation cue). Review lanes are told to read that rubric and the installed security skills (`security-review`, and for escalated PRs `differential-review` and `fp-check`) from disk, and to report which files they read | Review-lane tokens only |
 
 Recommended security review skills for the review lane:
 
@@ -238,7 +238,7 @@ All scripts source [`lib/config.sh`](lib/config.sh). Precedence is: **process en
 | `SAFE_CHAIN_SHIMS_DIR` | `factory-shims` or `shims` under `$SAFE_CHAIN_DIR` | Directory containing Aikido Safe Chain executable shims (`--ci` mode) |
 | `BETTERLEAKS_BIN` | `command -v betterleaks`, then `$HOME/.local/bin/betterleaks` | Path to the betterleaks binary |
 | `BETTERLEAKS_CONFIDENCE` | `medium` | Minimum finding confidence (`low`, `medium`, `high`) |
-| `REQUIRE_BETTERLEAKS` | `0` | Fail fast in the precheck if betterleaks is missing (`1` = strict) |
+| `REQUIRE_BETTERLEAKS` | `0` | Kept for compatibility; a missing betterleaks now always fails the precheck unless `BETTERLEAKS_DISABLE=1` or `--skip-secrets` |
 | `BETTERLEAKS_DISABLE` | `0` | Escape hatch (`1`) to skip the secret scan |
 
 See [`config/factory.env.example`](config/factory.env.example) for the complete list.

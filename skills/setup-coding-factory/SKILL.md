@@ -63,11 +63,11 @@ betterleaks --version
 ./bin/secret-scan.sh . origin/main   # expect: PASS
 ```
 
-- Missing betterleaks fails open; set `REQUIRE_BETTERLEAKS=1` in `.env` to make it mandatory, `BETTERLEAKS_DISABLE=1` as a temporary escape hatch.
+- Missing betterleaks fails the precheck (fail-closed); `BETTERLEAKS_DISABLE=1` or `claude-precheck.sh --skip-secrets` is the explicit opt-out.
 
-### 1d. (Optional) Dependency CVE scanning, SAST, and security review skills
+### 1d. Dependency CVE scanning, SAST, and security review skills
 
-`bin/security-scan.sh` (run by `bin/claude-precheck.sh`) uses [osv-scanner](https://github.com/google/osv-scanner) on changed lockfiles and [opengrep](https://github.com/opengrep/opengrep) on changed source files when either is on `PATH` or in `~/.local/bin`:
+`bin/security-scan.sh` (run by `bin/claude-precheck.sh`) uses [osv-scanner](https://github.com/google/osv-scanner) on changed lockfiles and [opengrep](https://github.com/opengrep/opengrep) on changed source files; both must be on `PATH` or in `~/.local/bin`:
 
 ```bash
 # Download the binaries for your platform from the official releases, verify the checksums, then:
@@ -78,7 +78,7 @@ osv-scanner --version && opengrep --version
 ./bin/security-scan.sh . origin/main   # expect: PASS or "skipped (no ... changes)"
 ```
 
-- Both fail open when missing; set `REQUIRE_OSV_SCAN=1` / `REQUIRE_OPENGREP=1` to make them mandatory, `OSV_SCAN_DISABLE=1` / `OPENGREP_DISABLE=1` to skip, `OPENGREP_CONFIG` for local rules (default `auto`).
+- A missing scanner fails the precheck (fail-closed); `OSV_SCAN_DISABLE=1` / `OPENGREP_DISABLE=1` or `claude-precheck.sh --skip-osv` / `--skip-sast` / `--skip-security-scan` are the explicit opt-outs, `OPENGREP_CONFIG` sets local rules (default `auto`).
 - Optional LLM security review skills for the review lane: `npx skills add trailofbits/skills` (`differential-review`, `fp-check`, `insecure-defaults`; CC-BY-SA-4.0) and `npx skills add getsentry/skills` (`security-review`; Apache-2.0).
 
 ## 2. Clone the Repository

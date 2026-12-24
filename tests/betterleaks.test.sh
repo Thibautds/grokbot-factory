@@ -35,12 +35,13 @@ out=$(run BETTERLEAKS_BIN="$STUB"); rc=$?
 
 echo b > "$REPO/b.txt"; git -C "$REPO" add . && git -C "$REPO" commit -qm feature
 
-# 2. Missing binary fail-open
+# 2. Missing binary fails closed (24/12/2026)
 out=$(run BETTERLEAKS_BIN="$TMP/none"); rc=$?
-[[ $rc -eq 0 && "$out" == *"not installed"* ]] && ok "missing binary fails open" || bad "fail-open ($rc: $out)"
-# 3. Missing binary fail-fast
-out=$(run BETTERLEAKS_BIN="$TMP/none" REQUIRE_BETTERLEAKS=1); rc=$?
-[[ $rc -eq 2 ]] && ok "REQUIRE_BETTERLEAKS=1 fails fast" || bad "fail-fast ($rc: $out)"
+[[ $rc -eq 2 && "$out" == *"FAIL (betterleaks not installed"* ]] && ok "missing binary fails closed" || bad "fail-closed ($rc: $out)"
+# 3. Legacy REQUIRE_BETTERLEAKS=0 does not restore fail-open
+out=$(run BETTERLEAKS_BIN="$TMP/none" REQUIRE_BETTERLEAKS=0); rc=$?
+[[ $rc -eq 2 ]] && ok "REQUIRE_BETTERLEAKS=0 still fails closed" || bad "legacy require ($rc: $out)"
+
 # 4. Disable escape hatch
 out=$(run BETTERLEAKS_BIN="$TMP/none" REQUIRE_BETTERLEAKS=1 BETTERLEAKS_DISABLE=1); rc=$?
 [[ $rc -eq 0 && "$out" == *"BETTERLEAKS_DISABLE=1"* ]] && ok "BETTERLEAKS_DISABLE=1 skips" || bad "disable ($rc: $out)"

@@ -31,15 +31,16 @@ run() { env -i PATH="${XPATH:-/usr/bin:/bin}" HOME="$TMP/home" TMPDIR="$TMP" FAC
   GIT_CONFIG_GLOBAL=/dev/null "$@" bash "$ROOT/bin/security-scan.sh" "$REPO" main 2>&1; }
 WITH="$TMP/bin:/usr/bin:/bin"
 
-# 1. Missing binaries fail open
+# 1. Missing binaries fail closed (24/12/2026)
 out=$(run); rc=$?
-[[ $rc -eq 0 && "$out" == *"deps (osv-scanner): skipped (osv-scanner not installed)"* && "$out" == *"sast (opengrep): skipped (opengrep not installed)"* ]] \
-  && ok "missing binaries fail open" || bad "fail-open ($rc: $out)"
-# 2. REQUIRE_* fail fast
-out=$(run REQUIRE_OSV_SCAN=1); rc=$?
-[[ $rc -eq 2 && "$out" == *"REQUIRE_OSV_SCAN=1"* ]] && ok "REQUIRE_OSV_SCAN=1 fails fast" || bad "osv fail-fast ($rc: $out)"
-out=$(run REQUIRE_OPENGREP=1); rc=$?
-[[ $rc -eq 2 && "$out" == *"REQUIRE_OPENGREP=1"* ]] && ok "REQUIRE_OPENGREP=1 fails fast" || bad "opengrep fail-fast ($rc: $out)"
+[[ $rc -eq 2 && "$out" == *"deps (osv-scanner): FAIL (osv-scanner not installed"* && "$out" == *"sast (opengrep): FAIL (opengrep not installed"* ]] \
+  && ok "missing binaries fail closed" || bad "fail-closed ($rc: $out)"
+# 2. Only one scanner missing still fails
+out=$(XPATH="$TMP/bin:/usr/bin:/bin" run OPENGREP_BIN="$TMP/none"); rc=$?
+[[ $rc -eq 2 && "$out" == *"sast (opengrep): FAIL (opengrep not installed"* ]] && ok "missing opengrep alone fails" || bad "opengrep missing ($rc: $out)"
+out=$(XPATH="$TMP/bin:/usr/bin:/bin" run OSV_SCANNER_BIN="$TMP/none"); rc=$?
+[[ $rc -eq 2 && "$out" == *"deps (osv-scanner): FAIL (osv-scanner not installed"* ]] && ok "missing osv-scanner alone fails" || bad "osv missing ($rc: $out)"
+
 # 3. Disable escape hatches win over REQUIRE_*
 out=$(run REQUIRE_OSV_SCAN=1 OSV_SCAN_DISABLE=1 REQUIRE_OPENGREP=1 OPENGREP_DISABLE=1); rc=$?
 [[ $rc -eq 0 && "$out" == *"OSV_SCAN_DISABLE=1"* && "$out" == *"OPENGREP_DISABLE=1"* ]] && ok "*_DISABLE=1 skips" || bad "disable ($rc: $out)"

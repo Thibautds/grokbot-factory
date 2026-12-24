@@ -276,58 +276,85 @@ queue_review(){ # short n head lvl issue repo base k
   (( DRY )) && return 0
   ll_cap_add "$short" "$n" review "$head"
   icopy=$(icopy_of "$short" "$issue")
-  cat >"$brief" <<EOB
-# Review round $round: lunta-$short #$n (issue $issue)
+  # Quoted heredoc: backticks and $ stay literal; placeholders are filled in below (24/12/2026).
+  cat >"$brief" <<'EOB'
+# Review round @@ROUND@@: lunta-@@SHORT@@ #@@N@@ (issue @@ISSUE@@)
 
-Read this brief first, in full, and do exactly that. Load skill lunta-senior-ui first for any UI work or UI review. Model: $model. Review-only, diff-only session. Written $(date '+%d/%m/%Y %H:%M') (Europe/Brussels) by auto-chain for the Orchestrator. Label: $lvl. Head to review: $head. The PR may be a draft; review it anyway.
+Read this brief first, in full, and do exactly that. Load skill lunta-senior-ui first for any UI work or UI review. Model: @@MODEL@@. Review-only, diff-only session. Written @@DATE@@ (Europe/Brussels) by auto-chain for the Orchestrator. Label: @@LVL@@. Head to review: @@HEAD@@. The PR may be a draft; review it anyway.
 
 ## D-38 (binding)
 Fail the review (VERDICT: FIXES) if the diff adds any non-chat AI UI.
 
 ## Scope of reading
-Read only: the issue text pasted under "## The issue" at the end of this brief (fetched by auto-chain; do not call \`gh issue view\`); earlier reviews of this PR in ${BRIEFS_DIR}/reviews/ (PR-$n-REVIEW*.md, not briefs) and any PO decision comment they or the PR body link; the live PR via \`gh pr view $n --repo $repo --json headRefOid,title,body,labels,commits\` and \`gh pr diff $n --repo $repo\`. Do not explore a worktree, edit code, touch the PR, merge, deploy, or print secrets.
+Read only: the issue text pasted under "## The issue" at the end of this brief (fetched by auto-chain; do not call `gh issue view`); earlier reviews of this PR in @@BRIEFS@@/reviews/ (PR-@@N@@-REVIEW*.md, not briefs) and any PO decision comment they or the PR body link; the live PR via `gh pr view @@N@@ --repo @@REPO@@ --json headRefOid,title,body,labels,commits` and `gh pr diff @@N@@ --repo @@REPO@@`. Do not explore a worktree, edit code, touch the PR, merge, deploy, or print secrets.
 
 ## What to check
 1. The diff meets the issue's acceptance criteria (as amended by linked PO decisions), smallest change, MVP scope only. Earlier required fixes are resolved.
 2. Caller-rights and record-scope checks intact; new objects, fields, routes, MCP tools and screens are named (MCP-first where the feature requires it); no secrets; no unrelated changes; one place per function (no duplicate screens or routes); upstream Twenty files untouched; no legacy or back-compat code.
 3. Failing-first tests exist; changeset present where needed.
-4. Body first line \`Closes ...\` (or \`Part of ...\`), label $lvl, base $base, no AI or Co-authored-by trailers.
+4. Body first line `Closes ...` (or `Part of ...`), label @@LVL@@, base @@BASE@@, no AI or Co-authored-by trailers.
 5. For a feature of a version (versions/<v>/features/<slug>.md), compare its screenshot set (briefs/results/screenshots/<v>/<slug>/) with the wireframe by eye. The precheck only checks that the screenshots exist: Visual match is NOT checked here; it is judged in review (no blocking visual diff).
-6. Scenario tests (only for a PR touching Revenue Hub quotes, the quote /q/ page, Send, templates or sales-order handoff, and only when ${BRIEFS_DIR}/E2E-HARNESS-READY exists): the PR body has a "## Scenario tests" section naming the relevant scenario ids from ${BRIEFS_DIR}/E2E-SCENARIOS-REVENUE-HUB.md with a green run and screenshots at 1440 and 390. Missing or red = VERDICT: FIXES. If that file does not exist, only check that the relevant ids are listed (missing list is an optional note, not FIXES).
+6. Scenario tests (only for a PR touching Revenue Hub quotes, the quote /q/ page, Send, templates or sales-order handoff, and only when @@BRIEFS@@/E2E-HARNESS-READY exists): the PR body has a "## Scenario tests" section naming the relevant scenario ids from @@BRIEFS@@/E2E-SCENARIOS-REVENUE-HUB.md with a green run and screenshots at 1440 and 390. Missing or red = VERDICT: FIXES. If that file does not exist, only check that the relevant ids are listed (missing list is an optional note, not FIXES).
 ## Diff checklist (from affaan-m/ecc, MIT; do not install the plugin, hooks or skills)
 Review the diff only. Do not run a full-repo typecheck, lint or test suite. Report a finding only when you are confident it is real in this diff; skip style and unchanged code; consolidate similar issues. Zero findings is fine. Optional notes for MEDIUM items. Required fixes only for security, data-integrity, acceptance-criteria, or the HIGH/CRITICAL items below that can cause bugs or data loss.
 
 ### TypeScript / NestJS (always)
-- No \`eval\` / \`new Function\`, unsanitised HTML, string-concat queries, unsanitised user paths in \`fs\`/\`path\`, hardcoded secrets, untrusted object merges (prototype pollution), or \`child_process\` with unvalidated input.
-- No new unjustified \`any\`, unguarded non-null assertions, or \`as\` casts that only silence the typechecker — fix the type.
-- No floating promises, \`array.forEach(async ...)\`, empty \`catch\`, \`JSON.parse\` without a catch, or \`throw\` of a non-Error.
-- Request/MCP handlers: no sync \`fs\` in the request path; validate input at the boundary; HTTP/DB calls have an error path (and a timeout when a new outbound call is added).
-- Do not hide failures with \`.catch(() => [])\`, silent defaults, or fallbacks for old/legacy records. Do not log tokens, passwords or PII. Do not leak internal errors to clients.
+- No `eval` / `new Function`, unsanitised HTML, string-concat queries, unsanitised user paths in `fs`/`path`, hardcoded secrets, untrusted object merges (prototype pollution), or `child_process` with unvalidated input.
+- No new unjustified `any`, unguarded non-null assertions, or `as` casts that only silence the typechecker — fix the type.
+- No floating promises, `array.forEach(async ...)`, empty `catch`, `JSON.parse` without a catch, or `throw` of a non-Error.
+- Request/MCP handlers: no sync `fs` in the request path; validate input at the boundary; HTTP/DB calls have an error path (and a timeout when a new outbound call is added).
+- Do not hide failures with `.catch(() => [])`, silent defaults, or fallbacks for old/legacy records. Do not log tokens, passwords or PII. Do not leak internal errors to clients.
 
 ### React / twenty-front (only if the diff has .tsx/.jsx)
-- No unsanitised \`dangerouslySetInnerHTML\`; no user-controlled \`href\`/\`src\` with \`javascript:\` or \`data:\` schemes; no secrets in client env (\`VITE_*\` or similar).
-- Hooks: no conditional hook calls, no direct state mutation, no \`eslint-disable\` on exhaustive-deps without a reason, no effect used only to copy props into state, no missing cleanup for subscriptions/timers/fetch, no stale closures in async handlers.
-- Lists: no \`key={index}\` when items can reorder. Interactive elements are buttons or links, not \`<div onClick>\`; inputs have a label; \`<img>\` has \`alt\`; \`target="_blank"\` has \`rel="noopener noreferrer"\`.
+- No unsanitised `dangerouslySetInnerHTML`; no user-controlled `href`/`src` with `javascript:` or `data:` schemes; no secrets in client env (`VITE_*` or similar).
+- Hooks: no conditional hook calls, no direct state mutation, no `eslint-disable` on exhaustive-deps without a reason, no effect used only to copy props into state, no missing cleanup for subscriptions/timers/fetch, no stale closures in async handlers.
+- Lists: no `key={index}` when items can reorder. Interactive elements are buttons or links, not `<div onClick>`; inputs have a label; `<img>` has `alt`; `target="_blank"` has `rel="noopener noreferrer"`.
 - New user-visible copy uses Lingui, not a raw string in JSX.
 
 ### Tests (when the diff adds or changes behaviour)
 - New behaviour has a failing-first test for the success path and one meaningful failure or rights path (member vs admin when rights apply). Do not treat missing tests for unchanged code as a required fix.
 
+## Security PR Review (diff-scoped; rubric and invariants in @@FACTORY_ROOT@@/templates/review-brief.md)
+Inspect surrounding code as needed, but **report only vulnerabilities introduced or exposed by this PR's diff.** Deterministic tools (betterleaks, osv-scanner, opengrep) already cover secrets, known CVEs, and pattern-level bugs; focus on what they miss:
+- **Broken authentication / authorization:** missing or weakened guards, middleware, role or permission checks; privilege escalation paths.
+- **Multi-tenant / IDOR scoping:** queries, mutations, or file/object access that trust a client-supplied ID without scoping to the caller's tenant, workspace, or owner.
+- **Injection:** SQL (string-built queries, raw SQL interpolation), OS command, template, path traversal, and SSRF (user-controlled URLs fetched server-side).
+- **Insecure defaults, secrets, and crypto:** fail-open config, debug/admin endpoints enabled by default, permissive CORS, unsigned or unverified webhooks/tokens, weak or homemade crypto.
+- **Race conditions and business-logic bypasses:** check-then-act on balances, quotas, or state transitions; skipped validation steps; replayable or reorderable operations.
+- **False-positive suppression:** report a security finding as a required fix only with >80% exploitability confidence and a concrete attack path (who the attacker is, what input they control, what they gain). Do not flag theoretical DoS, framework auto-escaping, parameterized/ORM queries, pre-existing issues outside the diff, or style nits.
+- **Escalation:** when the PR touches authentication, permissions, tenant scoping, billing, SQL or migrations, or webhooks, note `SECURITY-ESCALATE: <reason>` in the review and do the deeper differential pass described below.
+- **Binding security skills:** Do not use the Skill tool for this; read the security files from disk with the Read tool, in full (not only the beginning of each file). Always read the review template with the Security PR Review rubric, `@@FACTORY_ROOT@@/templates/review-brief.md`, and the security-review skill where installed: `@@SKILLS_DIR@@/security-review/SKILL.md`, `@@SKILLS_DIR@@/security-review/SPEC.md`, and the files in `@@SKILLS_DIR@@/security-review/references/`, `@@SKILLS_DIR@@/security-review/languages/` and `@@SKILLS_DIR@@/security-review/infrastructure/` that match the languages and topics in this diff (list those folders with `ls`, then read each matching file in full). If the diff touches auth, guards, permissions, tenant/workspace scoping, billing, raw SQL/migrations, or webhooks, also read in full the differential-review skill: `@@SKILLS_DIR@@/differential-review/SKILL.md`, `@@SKILLS_DIR@@/differential-review/methodology.md`, `@@SKILLS_DIR@@/differential-review/patterns.md`, `@@SKILLS_DIR@@/differential-review/adversarial.md` and `@@SKILLS_DIR@@/differential-review/reporting.md`; and the fp-check skill: `@@SKILLS_DIR@@/fp-check/SKILL.md` plus every file in `@@SKILLS_DIR@@/fp-check/references/`. Follow what these files say, within the diff-scoped rules above. In the report, add one line 'Security skills:' naming the review template and each skill file you actually read, by path; if a named file is not installed or could not be read, say so on that line and apply the rubric in this brief.
+
 Fail only for security, data-integrity or acceptance-criteria problems, or the HIGH/CRITICAL checklist items above that can cause bugs or data loss. A reviewer may raise the review level, never lower it.
 
-## Output: $out
+## Output: @@OUT@@
 The file must start with exactly these four lines (scripts read only these):
-\`\`\`
+```
 RESULT: DONE
 VERDICT: APPROVE | FIXES | UNCLEAR
 HEAD: <full 40-char head SHA you reviewed, from gh pr view>
 NEXT: ci | fix | orchestrator
-\`\`\`
+```
 APPROVE -> NEXT: ci. FIXES (at least one required fix) -> NEXT: fix. UNCLEAR (you could not read the diff, or a decision is needed) -> NEXT: orchestrator; if you could not review at all use RESULT: BLOCKED. Then: Summary; Required fixes; Optional notes; Scope. Write the file last, then exit.
 
 ## The issue
-$(issue_text "$issue" "$repo" "$short")
+@@ISSUE_TEXT@@
 EOB
+  review_issue_text=$(issue_text "$issue" "$repo" "$short")
+  REVIEW_BRIEF_FILE="$brief" REVIEW_ROUND="$round" REVIEW_SHORT="$short" REVIEW_N="$n" REVIEW_ISSUE="$issue" \
+  REVIEW_MODEL="$model" REVIEW_LVL="$lvl" REVIEW_HEAD="$head" REVIEW_REPO="$repo" REVIEW_BASE="$base" REVIEW_OUT="$out" \
+  REVIEW_BRIEFS="$BRIEFS_DIR" REVIEW_FACTORY_ROOT="$ROOT" REVIEW_SKILLS_DIR="${FACTORY_REVIEW_SKILLS_DIR:-$HOME/.claude/skills}" \
+  REVIEW_DATE="$(date '+%d/%m/%Y %H:%M')" REVIEW_ISSUE_TEXT="$review_issue_text" python3 - <<'PYFILL'
+import os
+from pathlib import Path
+p = Path(os.environ["REVIEW_BRIEF_FILE"])
+text = p.read_text(encoding="utf-8")
+for key in ("ROUND", "SHORT", "N", "ISSUE", "MODEL", "LVL", "HEAD", "REPO", "BASE", "OUT", "DATE", "BRIEFS", "FACTORY_ROOT", "SKILLS_DIR"):
+    text = text.replace("@@" + key + "@@", os.environ["REVIEW_" + key])
+# Issue text last, so placeholders inside the issue text itself are never substituted.
+text = text.replace("@@ISSUE_TEXT@@", os.environ.get("REVIEW_ISSUE_TEXT", ""))
+p.write_text(text, encoding="utf-8")
+PYFILL
   cat >"$item" <<EOI
 # Queued $(date '+%d/%m/%Y %H:%M') (Europe/Brussels) by auto-chain.
 MODEL=$model

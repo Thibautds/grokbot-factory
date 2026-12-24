@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# bin/security-scan.sh — optional deterministic security checks on branch changes (merge-base..HEAD):
+# bin/security-scan.sh — deterministic security checks on branch changes (merge-base..HEAD):
 # osv-scanner on changed lockfiles (known CVEs) and opengrep on changed source files (SAST).
 #   security-scan.sh [repo_root] [base_ref]
 # Defaults: repo_root = current git toplevel, base_ref = origin/$DEFAULT_BASE_BRANCH.
-# Exit: 0 clean or skipped, 1 findings/scan error, 2 a REQUIRE_* tool is missing.
+# Exit: 0 clean or skipped, 1 findings/scan error, 2 a scanner is missing (unless OSV_SCAN_DISABLE=1 / OPENGREP_DISABLE=1).
 set -uo pipefail
 ROOT=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)
 # shellcheck source=lib/config.sh

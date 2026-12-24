@@ -223,7 +223,8 @@ factory_require_safe_chain() {
 factory_setup_safe_chain_path
 
 # ---------------------------------------------------------------------------
-# Secret-leak scanning (betterleaks). Fail-open unless REQUIRE_BETTERLEAKS=1.
+# Secret-leak scanning (betterleaks). A missing binary fails the scan (fail-closed, 24/12/2026);
+# opt out explicitly with BETTERLEAKS_DISABLE=1 or claude-precheck.sh --skip-secrets.
 # ---------------------------------------------------------------------------
 if [[ -z "${BETTERLEAKS_BIN:-}" ]]; then
   BETTERLEAKS_BIN=$(command -v betterleaks 2>/dev/null || true)
@@ -236,17 +237,14 @@ export BETTERLEAKS_BIN BETTERLEAKS_CONFIDENCE BETTERLEAKS_DISABLE REQUIRE_BETTER
 
 # factory_check_secrets_betterleaks <repo_root> <base_ref>
 # Scans only the branch commits (merge-base..HEAD). Prints redacted summary lines only.
-# Returns 0 clean/skipped, 1 findings or scan error, 2 missing binary with REQUIRE_BETTERLEAKS=1.
+# Returns 0 clean/skipped, 1 findings or scan error, 2 missing binary (unless BETTERLEAKS_DISABLE=1).
 factory_check_secrets_betterleaks() {
   local root=${1:?repo_root} base=${2:?base_ref} mb head tmp rc
   if [[ "${BETTERLEAKS_DISABLE:-0}" == "1" ]]; then
     echo "secrets (betterleaks): skipped (BETTERLEAKS_DISABLE=1)"; return 0
   fi
   if [[ -z "${BETTERLEAKS_BIN:-}" || ! -x "${BETTERLEAKS_BIN}" ]]; then
-    if [[ "${REQUIRE_BETTERLEAKS:-0}" == "1" ]]; then
-      echo "error: REQUIRE_BETTERLEAKS=1 but betterleaks binary not found (install: see README Security section)" >&2; return 2
-    fi
-    echo "secrets (betterleaks): skipped (betterleaks not installed)"; return 0
+    echo "secrets (betterleaks): FAIL (betterleaks not installed: secrets scan cannot run, so the precheck fails; install betterleaks, see README Security section, or opt out explicitly with BETTERLEAKS_DISABLE=1 or claude-precheck.sh --skip-secrets)" >&2; return 2
   fi
   mb=$(git -C "$root" merge-base "$base" HEAD 2>/dev/null) || mb=""
   if [[ -z "$mb" ]]; then
@@ -295,7 +293,8 @@ PY
 
 # ---------------------------------------------------------------------------
 # Dependency CVE scanning (osv-scanner) and diff-scoped SAST (opengrep).
-# Both optional and fail-open unless REQUIRE_OSV_SCAN=1 / REQUIRE_OPENGREP=1.
+# A missing binary fails the scan (fail-closed, 24/12/2026); opt out explicitly with
+# OSV_SCAN_DISABLE=1 / OPENGREP_DISABLE=1 or claude-precheck.sh --skip-osv / --skip-sast / --skip-security-scan.
 # ---------------------------------------------------------------------------
 if [[ -z "${OSV_SCANNER_BIN:-}" ]]; then
   OSV_SCANNER_BIN=$(command -v osv-scanner 2>/dev/null || true)
@@ -323,17 +322,14 @@ factory_changed_files() {
 
 # factory_check_deps_osv <repo_root> <base_ref>
 # Runs osv-scanner only on lockfiles changed in merge-base..HEAD.
-# Returns 0 clean/skipped, 1 vulnerabilities or scan error, 2 missing binary with REQUIRE_OSV_SCAN=1.
+# Returns 0 clean/skipped, 1 vulnerabilities or scan error, 2 missing binary (unless OSV_SCAN_DISABLE=1).
 factory_check_deps_osv() {
   local root=${1:?repo_root} base=${2:?base_ref} changed f rc=0 args=() n=0
   if [[ "${OSV_SCAN_DISABLE:-0}" == "1" ]]; then
     echo "deps (osv-scanner): skipped (OSV_SCAN_DISABLE=1)"; return 0
   fi
   if [[ -z "${OSV_SCANNER_BIN:-}" || ! -x "${OSV_SCANNER_BIN}" ]]; then
-    if [[ "${REQUIRE_OSV_SCAN:-0}" == "1" ]]; then
-      echo "error: REQUIRE_OSV_SCAN=1 but osv-scanner binary not found (install: see README Security section)" >&2; return 2
-    fi
-    echo "deps (osv-scanner): skipped (osv-scanner not installed)"; return 0
+    echo "deps (osv-scanner): FAIL (osv-scanner not installed: lockfile CVE scan cannot run, so the precheck fails; install osv-scanner, see README Security section, or opt out explicitly with OSV_SCAN_DISABLE=1 or claude-precheck.sh --skip-osv / --skip-security-scan)" >&2; return 2
   fi
   if ! changed=$(factory_changed_files "$root" "$base"); then
     echo "deps (osv-scanner): skipped (cannot resolve merge-base with $base)"; return 0
@@ -358,17 +354,14 @@ factory_check_deps_osv() {
 
 # factory_check_sast_opengrep <repo_root> <base_ref>
 # Runs opengrep only on source files changed in merge-base..HEAD (config: OPENGREP_CONFIG).
-# Returns 0 clean/skipped, 1 findings or scan error, 2 missing binary with REQUIRE_OPENGREP=1.
+# Returns 0 clean/skipped, 1 findings or scan error, 2 missing binary (unless OPENGREP_DISABLE=1).
 factory_check_sast_opengrep() {
   local root=${1:?repo_root} base=${2:?base_ref} changed f rc=0 files=()
   if [[ "${OPENGREP_DISABLE:-0}" == "1" ]]; then
     echo "sast (opengrep): skipped (OPENGREP_DISABLE=1)"; return 0
   fi
   if [[ -z "${OPENGREP_BIN:-}" || ! -x "${OPENGREP_BIN}" ]]; then
-    if [[ "${REQUIRE_OPENGREP:-0}" == "1" ]]; then
-      echo "error: REQUIRE_OPENGREP=1 but opengrep binary not found (install: see README Security section)" >&2; return 2
-    fi
-    echo "sast (opengrep): skipped (opengrep not installed)"; return 0
+    echo "sast (opengrep): FAIL (opengrep not installed: SAST scan cannot run, so the precheck fails; install opengrep, see README Security section, or opt out explicitly with OPENGREP_DISABLE=1 or claude-precheck.sh --skip-sast / --skip-security-scan)" >&2; return 2
   fi
   if ! changed=$(factory_changed_files "$root" "$base"); then
     echo "sast (opengrep): skipped (cannot resolve merge-base with $base)"; return 0
